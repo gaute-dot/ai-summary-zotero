@@ -43,7 +43,16 @@ async function startup({ id, version, rootURI }) {
     pluginVersion: version,
     rootURI
   };
-  for (const file of FILES) {
+  // markdown-it is a UMD bundle: give it a CommonJS "module" so it does not
+  // write to the global object (Zotero 11 restricts changes to built-ins).
+  const mdModule = { exports: {} };
+  scope.module = mdModule;
+  scope.exports = mdModule.exports;
+  Services.scriptloader.loadSubScript(rootURI + FILES[0], scope);
+  scope.markdownit = mdModule.exports;
+  delete scope.module;
+  delete scope.exports;
+  for (const file of FILES.slice(1)) {
     Services.scriptloader.loadSubScript(rootURI + file, scope);
   }
   await scope.AISummary.startup();

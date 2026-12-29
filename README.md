@@ -163,7 +163,7 @@ Zotero picks the update up with **Tools → Plugins → gear icon → Check for 
 
 ```
 plugin/
-  manifest.json            Plugin metadata (Zotero 7–10)
+  manifest.json            Plugin metadata (Zotero 7–11)
   bootstrap.js             Startup / shutdown, loads lib/
   prefs.js                 Default settings
   content/preferences.*    Settings pane
@@ -184,7 +184,7 @@ test/run.js                Unit tests (no Zotero needed)
 
 ## Troubleshooting
 
-- **"Could not be installed"**: the plugin supports Zotero 7 to 10. Check **Help → About Zotero**.
+- **"Could not be installed"**: the plugin supports Zotero 7 to 11. Check **Help → About Zotero**.
 - **No API key fields in Settings → AI Summary**: enter keys from the right-click menu (AI Summary → AI provider → Enter API key…). Please report it, with the lines containing "AI Summary" from **Help → Debug Output Logging → View Output**.
 - **"Model not found" / "no longer available"**: pick another model in the dropdown. When the provider names a replacement, the plugin offers a button to switch to it.
 - **HTTP 401/403**: the key is wrong or has no credit. API usage is billed separately from ChatGPT Plus, Claude Pro, Gemini Advanced or Perplexity Pro subscriptions.

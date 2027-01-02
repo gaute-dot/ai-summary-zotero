@@ -136,6 +136,12 @@
       across them. In the PDF reader, select text and click “Ask AI”.
     </html:p>
     <html:div style="display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; align-items: center;">
+      <html:label for="aisummary-chatLocation">Open chat in:</html:label>
+      <html:select id="aisummary-chatLocation" data-pref="chatLocation">
+        <html:option value="window">A separate window</html:option>
+        <html:option value="panel">The side panel (right-hand item pane)</html:option>
+      </html:select>
+
       <html:label for="aisummary-chatContextChars">Send sources in full up to (characters):</html:label>
       <html:input id="aisummary-chatContextChars" type="number" min="10000" step="10000" data-pref="chatContextChars" data-type="int" style="max-width: 10em;"/>
 

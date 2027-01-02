@@ -82,6 +82,8 @@ The item needs a PDF, EPUB or web snapshot for a full-text summary. Without one,
 
 ## Chat
 
+**Where chat opens:** by default, chat opens in a **separate window** (Settings → AI Summary → Chat → *Open chat in*). Choose *The side panel* to chat in the right-hand item pane instead. With the window setting, every chat action opens the window, and the *AI Chat* section in the item pane is hidden: the toolbar icon, *Chat with this item / selected items*, *AI Chat with this collection*, *Ask AI* in the PDF reader, and *Ask AI about these results*.
+
 - **One item**: select it and open the **AI Chat** section in the right-hand pane (or right-click → AI Summary → *Chat with this item*).
 - **Several items**: select them, right-click → AI Summary → *Chat with the N selected items*.
 - **A collection**: right-click the collection → *AI Chat with this collection* (items directly in the collection, up to 300).

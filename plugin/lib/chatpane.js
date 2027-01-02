@@ -87,7 +87,7 @@ AISummary.ChatPane = {
         body._aisummary = null;
       },
       onItemChange({ item, setEnabled }) {
-        setEnabled(!!self.targetItem(item) || !!AISummary.Chat.pinned);
+        setEnabled(!AISummary.chatInWindow() && (!!self.targetItem(item) || !!AISummary.Chat.pinned));
         return true;
       },
       onRender({ body, item }) {
@@ -171,6 +171,12 @@ AISummary.ChatPane = {
         return;
       }
       const Chat = AISummary.Chat;
+      if (AISummary.chatInWindow()) {
+        const session = Chat.sessionForItem(parent);
+        Chat.setQuote(session, text);
+        AISummary.ChatWindow.openSession(session, win);
+        return;
+      }
       if (Chat.pinned && !Chat.pinned.itemIDs.includes(parent.id)) {
         const ok = Services.prompt.confirm(win, "AI Chat",
           "The pinned chat (“" + Chat.pinned.label + "”) does not include this article.\n\nClose it and ask about this article instead?");

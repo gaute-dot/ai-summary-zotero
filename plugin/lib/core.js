@@ -223,6 +223,11 @@ var AISummary = {
     return !this.needsKey(provider) || !!this.getApiKey(provider);
   },
 
+  /** "window" (default): chat opens in its own window; "panel": in the item pane. */
+  chatInWindow() {
+    return (this.getPref("chatLocation") || "window") !== "panel";
+  },
+
   isPrivate() {
     return !!this.getPref("privateMode");
   },

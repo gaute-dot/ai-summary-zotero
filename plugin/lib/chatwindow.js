@@ -43,6 +43,11 @@ AISummary.ChatWindow = {
       AISummary.alert(mainWin || Zotero.getMainWindow(), e.message);
       return;
     }
+    this.openSession(session, mainWin);
+  },
+
+  /** Open (or focus) the window showing a given chat. */
+  openSession(session, mainWin) {
     const show = () => this.view && this.view.showSession(session);
     if (this.win && !this.win.closed && this.view) {
       this.win.focus();

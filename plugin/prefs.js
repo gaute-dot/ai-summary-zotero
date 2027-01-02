@@ -55,3 +55,6 @@ pref("extensions.aisummary.customAuthHeader", "authorization");
 /* Privacy */
 pref("extensions.aisummary.privateMode", false);
 pref("extensions.aisummary.warnBeforeSending", true);
+
+/* Where AI Chat opens: window (separate window) | panel (item pane) */
+pref("extensions.aisummary.chatLocation", "window");

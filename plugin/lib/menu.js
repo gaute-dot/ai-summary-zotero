@@ -173,6 +173,14 @@ AISummary.openSettings = function () {
 AISummary.openChatForSelection = function (win) {
   const { items } = this.Actions.targetItems(win);
   if (!items.length) return;
+  if (this.chatInWindow()) {
+    try {
+      this.ChatWindow.openSession(this.Chat.groupSession(items), win);
+    } catch (e) {
+      this.alert(win, e.message);
+    }
+    return;
+  }
   try {
     if (items.length === 1) {
       if (this.Chat.pinned) this.Chat.unpin();
@@ -192,6 +200,15 @@ AISummary.openChatForCollection = function (win) {
   const items = collection.getChildItems(false).filter(i => i.isRegularItem());
   if (!items.length) {
     this.alert(win, "\u201C" + collection.name + "\u201D has no items to chat with (sub-collections are not included).");
+    return;
+  }
+  if (this.chatInWindow()) {
+    try {
+      const session = this.Chat.sessionFor({ kind: "collection", items, label: collection.name, collectionID: collection.id });
+      this.ChatWindow.openSession(session, win);
+    } catch (e) {
+      this.alert(win, e.message);
+    }
     return;
   }
   try {

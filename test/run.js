@@ -33,7 +33,7 @@ const sandbox = {
   PathUtils: { join: (...parts) => parts.join("/") }
 };
 vm.createContext(sandbox);
-for (const f of ["lib/vendor/markdown-it.min.js", "lib/core.js", "lib/providers.js", "lib/notes.js", "lib/retrieval.js", "lib/chat.js", "lib/chatstore.js", "lib/litsearch.js"]) {
+for (const f of ["lib/vendor/markdown-it.min.js", "lib/core.js", "lib/providers.js", "lib/notes.js", "lib/retrieval.js", "lib/chat.js", "lib/chatstore.js", "lib/chatpane.js", "lib/chatwindow.js", "lib/litsearch.js", "lib/actions.js", "lib/menu.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), sandbox, { filename: f });
 }
 const A = vm.runInContext("AISummary", sandbox);
@@ -718,6 +718,51 @@ test("collection and library chats are saved under their own keys and can be reo
   await new Promise(r => setTimeout(r, 0));
   assert.equal(libAgain.messages.length, 2);
   await assert.rejects(Store.open("item-1-GONE"), /no longer exists/);
+});
+
+/* ---------- chat location setting ---------- */
+
+test("chat actions open the separate window by default, the side panel when chosen", () => {
+  const items = fakeLibrary();
+  const Chat = A.Chat;
+  Chat.byKey.clear(); Chat.sessions.clear(); Chat.pinned = null;
+  sandbox.IOUtils.files.clear();
+  const opened = [];
+  const origOpen = A.ChatWindow.openSession, origReveal = A.ChatPane.reveal;
+  A.ChatWindow.openSession = (s) => opened.push(s);
+  let revealed = 0;
+  A.ChatPane.reveal = () => { revealed++; };
+  const selected = [items.get(1), items.get(2)];
+  const win = {
+    ZoteroPane: {
+      getSelectedItems: () => selected.map(i => Object.assign({ isAttachment: () => false, isNote: () => false }, i)),
+      getSelectedCollection: () => ({ id: 7, name: "Thesis", getChildItems: () => [items.get(1), items.get(2), items.get(3)] }),
+      selectItem() {}
+    }
+  };
+  try {
+    assert.equal(A.chatInWindow(), true); // default
+    A.openChatForSelection(win);
+    assert.equal(opened.length, 1);
+    assert.equal(opened[0].kind, "items");
+    assert.equal(Chat.pinned, null);
+    A.openChatForCollection(win);
+    assert.equal(opened[1].kind, "collection");
+    assert.equal(opened[1].storeKey, "collection-1-COLL7777");
+    assert.equal(revealed, 0);
+
+    setPrefs({ chatLocation: "panel" });
+    assert.equal(A.chatInWindow(), false);
+    A.openChatForCollection(win);
+    assert.equal(opened.length, 2);
+    assert.equal(Chat.pinned.kind, "collection");
+    assert.equal(revealed, 1);
+  } finally {
+    A.ChatWindow.openSession = origOpen;
+    A.ChatPane.reveal = origReveal;
+    Chat.pinned = null;
+    clearPrefs("chatLocation");
+  }
 });
 
 process.on("beforeExit", () => {

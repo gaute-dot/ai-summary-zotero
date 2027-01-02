@@ -271,7 +271,8 @@ class LitView {
 
   askAI(st) {
     const Chat = AISummary.Chat;
-    const session = Chat.current(this.item);
+    const inWindow = AISummary.chatInWindow();
+    const session = inWindow ? (this.item && Chat.sessionForItem(this.item)) : Chat.current(this.item);
     if (!session) return;
     if (session.busy) {
       st.error = "The AI Chat is busy. Try again when the current answer is finished.";
@@ -283,8 +284,9 @@ class LitView {
       + "\n\nWhich of these papers are most relevant to the source(s) we are discussing, and why? "
       + "Group them by theme, refer to them as [R1], [R2] \u2026, and point out any that look especially important or that challenge the source(s).";
     const go = () => {
+      if (inWindow) AISummary.ChatWindow.openSession(session, this.doc.defaultView);
       Chat.send(session, text, { display: "Discuss " + st.results.length + " search results for \u201C" + st.query + "\u201D" });
-      AISummary.ChatPane.reveal(this.doc.defaultView);
+      if (!inWindow) AISummary.ChatPane.reveal(this.doc.defaultView);
     };
     if (!AISummary.hasCredentials(AISummary.getSettings().provider) || (AISummary.isPrivate() && AISummary.getSettings().provider !== "local")) {
       AISummary.ensureApiKey(this.doc.defaultView).then(ok => ok && go());

@@ -129,6 +129,7 @@ var AISummary = {
     } catch (e) {
       this.log("Could not register preference pane: " + e);
     }
+    this.ChatStore.init();
     try {
       this.ChatPane.register();
     } catch (e) {

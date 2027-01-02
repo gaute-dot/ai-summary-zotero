@@ -102,10 +102,57 @@ AISummary.Chat = {
     };
   },
 
+  byKey: new Map(), // saved-chat key -> session
+
+  /**
+   * The chat for an item, a set of items, a collection or a library. The same
+   * chat object is returned while Zotero runs, and a new one is filled from its
+   * saved file (see ChatStore), so conversations survive a restart.
+   */
+  sessionFor({ kind, items, libraryID, label, collectionID, storeKey }) {
+    const Store = AISummary.ChatStore;
+    let collectionKey = null;
+    if (collectionID) {
+      const coll = Zotero.Collections.get(collectionID);
+      if (coll) collectionKey = coll.key;
+    }
+    if (kind !== "library") {
+      items = items.filter(i => i && i.isRegularItem()).slice(0, this.MAX_ITEMS);
+      if (!items.length) throw new Error("There are no regular items to chat with.");
+      libraryID = items[0].libraryID;
+    }
+    const key = storeKey || Store.keyFor({
+      kind, libraryID, collectionKey, itemKeys: kind === "library" ? [] : items.map(i => i.key)
+    });
+    let s = this.byKey.get(key);
+    if (s) return s;
+    if (kind === "library") {
+      const lib = Zotero.Libraries.get(libraryID);
+      s = {
+        id: this.nextID++, kind: "library", label: "Whole library" + (lib && lib.name ? ": " + lib.name : ""),
+        itemIDs: [], libraryID, collectionID: null, messages: [], quote: "", busy: false, abort: null,
+        status: "Each question searches the library for the most relevant items.", docs: null, index: null,
+        mode: "excerpts", loading: null
+      };
+    } else {
+      s = this.newSession({
+        items,
+        label: label || (items.length === 1 ? items[0].getField("title") || "Untitled" : items.length + " selected items"),
+        kind,
+        collectionID
+      });
+    }
+    s.storeKey = key;
+    s.collectionKey = collectionKey;
+    this.byKey.set(key, s);
+    Store.restore(s).catch(e => AISummary.log("Could not restore chat: " + e));
+    return s;
+  },
+
   sessionForItem(item) {
     let s = this.sessions.get(item.id);
     if (!s) {
-      s = this.newSession({ items: [item], label: item.getField("title") || "Untitled", kind: "item" });
+      s = this.sessionFor({ kind: "item", items: [item] });
       this.sessions.set(item.id, s);
     }
     return s;
@@ -135,8 +182,8 @@ AISummary.Chat = {
       list = list.slice(0, this.MAX_ITEMS);
     }
     if (!list.length) throw new Error("There are no regular items to chat with.");
-    const s = this.newSession({ items: list, label, kind, collectionID });
-    s.status = note;
+    const s = this.sessionFor({ items: list, label, kind: kind === "collection" ? "collection" : list.length === 1 ? "item" : "items", collectionID });
+    if (note && !s.messages.length) s.status = note;
     this.pin(s);
     return s;
   },
@@ -150,7 +197,8 @@ AISummary.Chat = {
     for (const id of session.itemIDs) this.textCache.delete(id);
     session.docs = null;
     session.index = null;
-    session.mode = null;
+    session.mode = session.kind === "library" ? "excerpts" : null;
+    if (session.storeKey) AISummary.ChatStore.remove(session.storeKey);
     this.notify(session, "full");
   },
 
@@ -226,29 +274,16 @@ AISummary.Chat = {
   LIBRARY_TOP: 20,
 
   startLibrary(libraryID, { pin = true } = {}) {
-    const lib = Zotero.Libraries.get(libraryID);
-    const s = {
-      id: this.nextID++, kind: "library", label: "Whole library" + (lib && lib.name ? ": " + lib.name : ""),
-      itemIDs: [], libraryID, collectionID: null, messages: [], quote: "", busy: false, abort: null,
-      status: "Each question searches the library for the most relevant items.", docs: null, index: null,
-      mode: "excerpts", loading: null
-    };
+    const s = this.sessionFor({ kind: "library", libraryID });
     if (pin) this.pin(s);
     return s;
   },
 
-  groupSessions: new Map(), // "id,id,…" -> session, for the chat window
-
   /** A remembered (not pinned) session for a set of items. */
   groupSession(items) {
     const list = items.filter(i => i && i.isRegularItem()).slice(0, this.MAX_ITEMS);
-    const key = list.map(i => i.id).sort((a, b) => a - b).join(",");
-    let s = this.groupSessions.get(key);
-    if (!s) {
-      s = this.newSession({ items: list, label: list.length + " selected items", kind: "items" });
-      this.groupSessions.set(key, s);
-    }
-    return s;
+    if (list.length === 1) return this.sessionForItem(list[0]);
+    return this.sessionFor({ kind: "items", items: list });
   },
 
   /** Find the items that best match a question, using Zotero's own search (incl. full text). */
@@ -368,6 +403,7 @@ AISummary.Chat = {
     session.messages.push(answer);
     session.busy = true;
     this.notify(session, "full");
+    AISummary.ChatStore.save(session); // keeps the question even if Zotero closes mid-answer
 
     const win = Zotero.getMainWindow();
     session.abort = win && win.AbortController ? new win.AbortController() : null;
@@ -426,6 +462,7 @@ AISummary.Chat = {
       session.busy = false;
       session.abort = null;
       this.notify(session, "full");
+      AISummary.ChatStore.save(session);
     }
   },
 

@@ -96,7 +96,9 @@ In the PDF reader, select text and click **Ask AI** in the popup. The passage is
 
 **How sources are sent.** If all sources together fit within *Send sources in full up to* (default 250,000 characters, roughly 60,000 tokens), the full text is sent with every question. On Claude it is cached between questions, which makes follow-ups faster and cheaper. Larger chats use a built-in keyword search (BM25) that runs inside Zotero: each question sends only the most relevant passages (default up to 40,000 characters), plus the title and metadata of every source. Nothing extra is uploaded and no extra services are needed.
 
-Chats are kept while Zotero is open. Save the ones you want to keep as notes: a chat with one item is saved as a child note, and a multi-item chat as a standalone note linked to every source (and added to the collection).
+**Chats are saved automatically** after every question and answer, in the folder `ai-summary-chats` inside Zotero's data folder (on this computer only). When you open the same item, items, collection or library chat again, even after restarting Zotero or a crash, the conversation comes back. Older chats are under **Recent chats** in the chat window and in the right-click AI Summary menu. **New chat** clears a conversation and deletes its saved file. The 300 most recent chats are kept.
+
+To keep a chat in your library (and sync it), save it as a note: a chat with one item is saved as a child note, and a multi-item chat as a standalone note linked to every source (and added to the collection).
 
 ## Settings
 

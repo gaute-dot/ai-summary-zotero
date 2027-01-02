@@ -34,6 +34,25 @@ AISummary.ChatWindow = {
     return w;
   },
 
+  /** Open the window on a saved chat from the "Recent chats" list. */
+  async openSaved(key, mainWin) {
+    let session;
+    try {
+      session = await AISummary.ChatStore.open(key);
+    } catch (e) {
+      AISummary.alert(mainWin || Zotero.getMainWindow(), e.message);
+      return;
+    }
+    const show = () => this.view && this.view.showSession(session);
+    if (this.win && !this.win.closed && this.view) {
+      this.win.focus();
+      show();
+      return;
+    }
+    const w = this.open(mainWin);
+    w.addEventListener("load", () => w.setTimeout(show, 0), { once: true });
+  },
+
   close() {
     if (this.win && !this.win.closed) this.win.close();
     this.win = null;
@@ -76,8 +95,25 @@ class ChatWindowView extends AISummary.ChatView {
     return this.mode === "library" ? this.librarySession : this.target;
   }
 
+  /** Show a saved chat, and stop following the selection until asked. */
+  showSession(session) {
+    this.locked = true;
+    if (session.kind === "library") {
+      this.librarySession = session;
+      this.mode = "library";
+    } else {
+      this.target = session;
+      this.mode = "selection";
+      this.item = Zotero.Items.get(session.itemIDs[0]) || null;
+    }
+    this.session = null;
+    this.render("full");
+  }
+
   /** Point the chat at the current selection (unless a library chat is shown or an answer is running). */
   followSelection(force) {
+    if (force) this.locked = false;
+    if (this.locked) return;
     if (this.mode !== "selection") return;
     if (!force && this.target && this.target.busy) return;
     const { items } = AISummary.ChatWindow.currentTarget();
@@ -138,7 +174,10 @@ class ChatWindowView extends AISummary.ChatView {
       const r = this.el("input", { type: "radio", name: "aisw-mode", value });
       r.checked = this.mode === value;
       r.disabled = !!(session && session.busy);
-      r.addEventListener("change", () => this.setLibraryMode(value === "library"));
+      r.addEventListener("change", () => {
+        this.locked = false;
+        this.setLibraryMode(value === "library");
+      });
       l.append(r, this.el("span", {}, label));
       return l;
     };
@@ -148,6 +187,30 @@ class ChatWindowView extends AISummary.ChatView {
         "Switch to the item(s) selected in Zotero or the PDF that is open"));
     }
     head.appendChild(modes);
+
+    // Saved chats
+    const recent = AISummary.ChatStore.index;
+    if (recent.length) {
+      const row = this.el("div", { class: "aisw-row" });
+      const sel = this.el("select", { title: "Chats are saved automatically. Pick one to continue it." });
+      sel.appendChild(this.el("option", { value: "" }, "Recent chats (" + recent.length + ")\u2026"));
+      for (const e of recent.slice(0, 50)) {
+        sel.appendChild(this.el("option", { value: e.key }, AISummary.ChatStore.describe(e)));
+      }
+      sel.disabled = !!(session && session.busy);
+      sel.addEventListener("change", async () => {
+        const key = sel.value;
+        sel.value = "";
+        if (!key) return;
+        try {
+          this.showSession(await AISummary.ChatStore.open(key));
+        } catch (e) {
+          AISummary.alert(this.doc.defaultView, e.message);
+        }
+      });
+      row.appendChild(sel);
+      head.appendChild(row);
+    }
 
     // Provider and model
     const pm = this.el("div", { class: "aisw-row" });

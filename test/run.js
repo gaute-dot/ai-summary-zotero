@@ -19,10 +19,21 @@ const sandbox = {
       clear: k => { delete prefs[k]; }
     }
   },
-  Services: {}
+  Services: {},
+  // In-memory file system for the saved-chats tests.
+  IOUtils: {
+    files: new Map(),
+    async exists(p) { return this.files.has(p) || [...this.files.keys()].some(k => k.startsWith(p + "/")); },
+    async makeDirectory() {},
+    async writeJSON(p, data) { this.files.set(p, JSON.stringify(data)); },
+    async readJSON(p) { if (!this.files.has(p)) throw new Error("missing " + p); return JSON.parse(this.files.get(p)); },
+    async remove(p) { this.files.delete(p); },
+    async getChildren(dir) { return [...this.files.keys()].filter(k => k.startsWith(dir + "/")); }
+  },
+  PathUtils: { join: (...parts) => parts.join("/") }
 };
 vm.createContext(sandbox);
-for (const f of ["lib/vendor/markdown-it.min.js", "lib/core.js", "lib/providers.js", "lib/notes.js", "lib/retrieval.js", "lib/chat.js", "lib/litsearch.js"]) {
+for (const f of ["lib/vendor/markdown-it.min.js", "lib/core.js", "lib/providers.js", "lib/notes.js", "lib/retrieval.js", "lib/chat.js", "lib/chatstore.js", "lib/litsearch.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), sandbox, { filename: f });
 }
 const A = vm.runInContext("AISummary", sandbox);
@@ -605,6 +616,108 @@ test("warn before sending: asks once per provider, never for local", () => {
   setPrefs({ warnBeforeSending: false });
   assert.equal(A.confirmSend(null, "gemini", "x"), true);
   clearPrefs("warnBeforeSending");
+});
+
+/* ---------- saved chats ---------- */
+
+function fakeLibrary() {
+  const items = new Map();
+  const mk = (id, key, title) => items.set(id, {
+    id, key, libraryID: 1, itemType: "journalArticle", deleted: false,
+    isRegularItem: () => true, getField: f => (f === "title" ? title : ""), getCreators: () => [], getTags: () => []
+  });
+  mk(1, "AAAA1111", "First paper"); mk(2, "BBBB2222", "Second paper"); mk(3, "CCCC3333", "Third paper");
+  Object.assign(sandbox.Zotero, {
+    DataDirectory: { dir: "/zotero" },
+    Items: {
+      get: x => (Array.isArray(x) ? x.map(i => items.get(i)) : items.get(x)),
+      getByLibraryAndKey: (lib, key) => [...items.values()].find(i => i.key === key) || false
+    },
+    Libraries: { get: () => ({ name: "My Library" }) },
+    Collections: {
+      get: id => (id === 7 ? { id: 7, key: "COLL7777" } : null),
+      getByLibraryAndKey: (lib, key) => (key === "COLL7777" ? { id: 7, key } : null)
+    }
+  });
+  return items;
+}
+
+test("saved-chat keys identify what a chat is about", () => {
+  const S = A.ChatStore;
+  assert.equal(S.keyFor({ kind: "item", libraryID: 1, itemKeys: ["AB"] }), "item-1-AB");
+  assert.equal(S.keyFor({ kind: "library", libraryID: 1 }), "library-1");
+  assert.equal(S.keyFor({ kind: "collection", libraryID: 1, collectionKey: "C1", itemKeys: ["X", "Y"] }), "collection-1-C1");
+  const k1 = S.keyFor({ kind: "items", libraryID: 1, itemKeys: ["B", "A", "C"] });
+  const k2 = S.keyFor({ kind: "items", libraryID: 1, itemKeys: ["C", "A", "B"] });
+  assert.equal(k1, k2);
+  assert.match(k1, /^items-1-3-[0-9a-f]{8}$/);
+  assert.notEqual(k1, S.keyFor({ kind: "items", libraryID: 1, itemKeys: ["A", "B", "D"] }));
+});
+
+test("a chat is saved after each turn and restored in a new Zotero session", async () => {
+  const items = fakeLibrary();
+  const Chat = A.Chat, Store = A.ChatStore;
+  sandbox.IOUtils.files.clear();
+  Store.index = [];
+  Chat.byKey.clear(); Chat.sessions.clear();
+  const s = Chat.groupSession([items.get(1), items.get(2)]);
+  assert.equal(s.kind, "items");
+  s.messages.push({ role: "user", content: "Compare them", display: "Compare" });
+  s.messages.push({ role: "assistant", content: "They differ [1].", citations: [], model: "m", sources: [{ index: 1, itemID: 2, title: "Second paper" }] });
+  s.messages.push({ role: "assistant", content: "", pending: true });
+  s.messages.push({ role: "assistant", content: "", error: "boom" });
+  await Store.save(s);
+  const file = sandbox.IOUtils.files.get(Store.fileFor(s.storeKey));
+  const data = JSON.parse(file);
+  assert.deepEqual(data.itemKeys, ["AAAA1111", "BBBB2222"]);
+  assert.equal(data.messages.length, 2); // pending and failed answers left out
+  assert.deepEqual(data.messages[1].sources, [{ index: 1, itemKey: "BBBB2222", title: "Second paper" }]);
+  assert.equal(Store.index[0].count, 1);
+
+  // "Restart": forget everything in memory, then open the same items again.
+  Chat.byKey.clear(); Chat.sessions.clear(); Store.index = []; Store.ready = null;
+  await Store.init();
+  assert.equal(Store.index.length, 1);
+  assert.match(Store.describe(Store.index[0]), /2 selected items · 1 question/);
+  const again = Chat.groupSession([items.get(2), items.get(1)]);
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(again.messages.length, 2);
+  assert.equal(again.messages[0].display, "Compare");
+  assert.equal(again.messages[1].sources[0].itemID, 2);
+  assert.match(again.status, /Saved chat restored/);
+  assert.equal(Chat.groupSession([items.get(1), items.get(2)]), again); // same object while running
+
+  // "New chat" deletes the saved file.
+  Chat.reset(again);
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(sandbox.IOUtils.files.size, 0);
+  assert.equal(Store.index.length, 0);
+});
+
+test("collection and library chats are saved under their own keys and can be reopened", async () => {
+  const items = fakeLibrary();
+  const Chat = A.Chat, Store = A.ChatStore;
+  sandbox.IOUtils.files.clear(); Store.index = []; Chat.byKey.clear(); Chat.sessions.clear();
+  const coll = Chat.startPinned([items.get(1), items.get(2), items.get(3)], { label: "Thesis", kind: "collection", collectionID: 7 });
+  assert.equal(coll.storeKey, "collection-1-COLL7777");
+  coll.messages.push({ role: "user", content: "Q" }, { role: "assistant", content: "A" });
+  await Store.save(coll);
+  const lib = Chat.startLibrary(1, { pin: false });
+  assert.equal(lib.storeKey, "library-1");
+  lib.messages.push({ role: "user", content: "L" }, { role: "assistant", content: "LA" });
+  await Store.save(lib);
+  Chat.unpin();
+  Chat.byKey.clear();
+  const reopened = await Store.open("collection-1-COLL7777");
+  assert.equal(reopened.kind, "collection");
+  assert.equal(reopened.collectionID, 7);
+  assert.equal(reopened.itemIDs.length, 3);
+  const libAgain = await Store.open("library-1");
+  assert.equal(libAgain.kind, "library");
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(libAgain.messages.length, 2);
+  await assert.rejects(Store.open("item-1-GONE"), /no longer exists/);
 });
 
 process.on("beforeExit", () => {

@@ -58,6 +58,16 @@ AISummary.addToWindow = function (win) {
     add(popup, n > 1 ? "Chat with the " + n + " selected items" : "Chat with this item",
       () => AISummary.openChatForSelection(win), n ? {} : { disabled: "true" });
     add(popup, "Open chat window", () => AISummary.ChatWindow.open(win));
+    const recent = AISummary.ChatStore.index;
+    if (recent.length) {
+      const rMenu = el("menu", { label: "Recent chats" });
+      const rPopup = el("menupopup");
+      for (const e of recent.slice(0, 15)) {
+        add(rPopup, AISummary.ChatStore.describe(e), () => AISummary.ChatWindow.openSaved(e.key, win));
+      }
+      rMenu.appendChild(rPopup);
+      popup.appendChild(rMenu);
+    }
 
     if (busy) {
       popup.appendChild(el("menuseparator"));

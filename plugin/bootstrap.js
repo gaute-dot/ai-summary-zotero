@@ -13,6 +13,7 @@ const FILES = [
   "lib/notes.js",
   "lib/actions.js",
   "lib/chat.js",
+  "lib/chatstore.js",
   "lib/chatpane.js",
   "lib/chatwindow.js",
   "lib/litsearch.js",
